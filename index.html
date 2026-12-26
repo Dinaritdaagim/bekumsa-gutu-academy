@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="om">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bekumsa Gutu Academy — Grade Portal</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f9;
+      margin: 0;
+      padding: 20px;
+      color: #1f2937;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 24px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+    h1 { margin-top: 0; color: #0f3d68; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+    input, select, button {
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 15px;
+    }
+    input, select { flex: 1; min-width: 180px; }
+    button {
+      background: #0f3d68;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover { background: #16538c; }
+    button.approve { background: #15803d; padding: 6px 10px; font-size: 13px; }
+    .hidden { display: none; }
+    .msg { margin: 10px 0; padding: 10px; border-radius: 6px; background: #eef2ff; }
+    .err { background: #fee2e2; color: #991b1b; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
+    th { background: #f1f5f9; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Bekumsa Gutu Academy</h1>
+    <p>Online Grade Management Portal (Student • Teacher • Principal)</p>
+
+    <div id="loginBox">
+      <h3>Seenuu (Login)</h3>
+      <div class="row">
+        <input id="username" type="text" placeholder="Username (fkn student_001)" />
+        <input id="password" type="password" placeholder="Password" />
+        <button id="loginBtn" onclick="handleLogin()">Seeni</button>
+      </div>
+    </div>
+
+    <div id="statusMsg" class="msg hidden"></div>
+
+    <div id="portalBox" class="hidden">
+      <div class="top-bar">
+        <h3 id="welcomeText"></h3>
+        <button onclick="logout()">Ba'i (Logout)</button>
+      </div>
+
+      <!-- STUDENT VIEW -->
+      <div id="studentView" class="hidden">
+        <h4>Qabxii Dhuunfaa (Approved Only)</h4>
+        <div id="studentProfile"></div>
+        <table>
+          <thead>
+            <tr><th>Quarter</th><th>Subject</th><th>Score</th><th>Status</th></tr>
+          </thead>
+          <tbody id="studentGradesBody"></tbody>
+        </table>
+      </div>
+
+      <!-- TEACHER VIEW -->
+      <div id="teacherView" class="hidden">
+        <h4>Qabxii Galchuu (Pending Approval)</h4>
+        <div class="row">
+          <input id="tStudentId" type="text" placeholder="Student ID (fkn STU-001)" />
+          <select id="tQuarter">
+            <option value="Q1">Q1</option>
+            <option value="Q2">Q2</option>
+            <option value="Q3">Q3</option>
+            <option value="Q4">Q4</option>
+          </select>
+          <input id="tSubject" type="text" placeholder="Subject (fkn Mathematics)" />
+          <input id="tScore" type="number" min="0" max="100" placeholder="Score (0-100)" />
+          <button onclick="submitGrade()">Ergi</button>
+        </div>
+        <h4>Tarree Barattootaa</h4>
+        <table>
+          <thead>
+            <tr><th>Student ID</th><th>Full Name</th><th>Grade</th><th>Section</th></tr>
+          </thead>
+          <tbody id="teacherStudentsBody"></tbody>
+        </table>
+      </div>
+
+      <!-- PRINCIPAL VIEW -->
+      <div id="principalView" class="hidden">
+        <h4>Barataa Haaraa Dabaluu</h4>
+        <div class="row">
+          <input id="pStuId" type="text" placeholder="Student ID (fkn STU-002)" />
+          <input id="pFullName" type="text" placeholder="Full Name" />
+          <input id="pGrade" type="text" placeholder="Grade (fkn Grade 1)" />
+          <input id="pSection" type="text" placeholder="Section (fkn A)" />
+        </div>
+        <div class="row">
+          <input id="pUsername" type="text" placeholder="Student Username" />
+          <input id="pPassword" type="password" placeholder="Student Password" />
+          <button onclick="addStudent()">Dabali</button>
+        </div>
+
+        <h4>Qabxii Hunda & Mirkaneessuu</h4>
+        <table>
+          <thead>
+            <tr><th>Student ID</th><th>Quarter</th><th>Subject</th><th>Score</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="principalGradesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Linkii Google Apps Script Web App kee asitti galchi:
+    const API_URL = "https://script.google.com/macros/s/REPLACE_WITH_YOUR_WEB_APP_URL/exec";
+
+    let currentAuth = null;
+
+    function showMsg(text, isError = false) {
+      const el = document.getElementById("statusMsg");
+      el.textContent = text;
+      el.className = isError ? "msg err" : "msg";
+      el.classList.remove("hidden");
+    }
+
+    async function api(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    async function handleLogin() {
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      if (!username || !password) return showMsg("Username fi password galchi.", true);
+
+      showMsg("Seenaa jira...");
+      try {
+        const studentRes = await api({ action: "studentPortal", username, password });
+        if (studentRes.ok) {
+          currentAuth = { username, password, role: "student" };
+          openPortal("student", studentRes);
+          return;
+        }
+
+        const teacherRes = await api({ action: "teacherListStudents", username, password });
+        if (teacherRes.ok) {
+          currentAuth = { username, password, role: "teacher" };
+          openPortal("teacher", teacherRes);
+          return;
+        }
+
+        const principalRes = await api({ action: "principalDashboard", username, password });
+        if (principalRes.ok) {
+          currentAuth = { username, password, role: "principal" };
+          openPortal("principal", principalRes);
+          return;
+        }
+
+        showMsg(studentRes.error || "Username yookiin password sirrii miti.", true);
+      } catch (e) {
+        showMsg("API wajjin wal quunnamuu hin dandeenye: " + e.message, true);
+      }
+    }
+
+    function openPortal(role, data) {
+      document.getElementById("loginBox").classList.add("hidden");
+      document.getElementById("portalBox").classList.remove("hidden");
+      document.getElementById("statusMsg").classList.add("hidden");
+
+      document.getElementById("studentView").classList.add("hidden");
+      document.getElementById("teacherView").classList.add("hidden");
+      document.getElementById("principalView").classList.add("hidden");
+
+      document.getElementById("welcomeText").textContent =
+        `Baga nagaan dhufte (${role.toUpperCase()}: ${currentAuth.username})`;
+
+      if (role === "student") {
+        document.getElementById("studentView").classList.remove("hidden");
+        const p = data.profile || {};
+        document.getElementById("studentProfile").innerHTML =
+          `<strong>ID:</strong> ${p.student_id || ""} | <strong>Maqaa:</strong> ${p.full_name || ""} | <strong>Kutaa:</strong> ${p.grade || ""} ${p.section || ""}`;
+
+        const tbody = document.getElementById("studentGradesBody");
+        tbody.innerHTML = "";
+        (data.grades || []).forEach(g => {
+          tbody.innerHTML += `<tr><td>${g.quarter}</td><td>${g.subject}</td><td>${g.score}</td><td>${g.status}</td></tr>`;
+        });
+      }
+
+      if (role === "teacher") {
+        document.getElementById("teacherView").classList.remove("hidden");
+        const tbody = document.getElementById("teacherStudentsBody");
+        tbody.innerHTML = "";
+        (data.students || []).forEach(s => {
+          tbody.innerHTML += `<tr><td>${s.student_id}</td><td>${s.full_name}</td><td>${s.grade}</td><td>${s.section || ""}</td></tr>`;
+        });
+      }
+
+      if (role === "principal") {
+        document.getElementById("principalView").classList.remove("hidden");
+        renderPrincipalGrades(data.grades || []);
+      }
+    }
+
+    function renderPrincipalGrades(grades) {
+      const tbody = document.getElementById("principalGradesBody");
+      tbody.innerHTML = "";
+      grades.forEach(g => {
+        const btn = g.status === "Approved"
+          ? "Approved"
+          : `<button class="approve" onclick="approveGrade(${g.row})">Approve</button>`;
+        tbody.innerHTML += `<tr>
+          <td>${g.student_id}</td>
+          <td>${g.quarter}</td>
+          <td>${g.subject}</td>
+          <td>${g.score}</td>
+          <td>${g.status}</td>
+          <td>${btn}</td>
+        </tr>`;
+      });
+    }
+
+    async function submitGrade() {
+      const res = await api({
+        action: "teacherSubmitGrade",
+        username: currentAuth.username,
+        password: currentAuth.password,
+        student_id: document.getElementById("tStudentId").value.trim(),
+        quarter: document.getElementById("tQuarter").value,
+        subject: document.getElementById("tSubject").value.trim(),
+        score: document.getElementById("tScore").value
+      });
+      showMsg(res.ok ? res.message : res.error, !res.ok);
+    }
+
+    async function approveGrade(row) {
+      const res = await api({
+        action: "principalApproveGrade",
+        username: currentAuth.username,
+        password: currentAuth.password,
+        row
+      });
+      showMsg(res.ok ? res.message : res.error, !res.ok);
+      if (res.ok) {
+        const dash = await api({
+          action: "principalDashboard",
+          username: currentAuth.username,
+          password: currentAuth.password
+        });
+        if (dash.ok) renderPrincipalGrades(dash.grades || []);
+      }
+    }
+
+    async function addStudent() {
+      const res = await api({
+        action: "principalAddStudent",
+        username: currentAuth.username,
+        password: currentAuth.password,
+        student_id: document.getElementById("pStuId").value.trim(),
+        full_name: document.getElementById("pFullName").value.trim(),
+        grade: document.getElementById("pGrade").value.trim(),
+        section: document.getElementById("pSection").value.trim(),
+        stu_username: document.getElementById("pUsername").value.trim(),
+        stu_password: document.getElementById("pPassword").value
+      });
+      showMsg(res.ok ? res.message : res.
